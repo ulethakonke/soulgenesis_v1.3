@@ -1,9 +1,9 @@
-# soulgenesis_ultrastable.py
+# soulgenesis_final_stable.py
 import streamlit as st
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-from torch.utils.data import DataLoader, Dataset
+from torch.utils.data import Dataset
 import numpy as np
 import matplotlib.pyplot as plt
 import time
@@ -13,7 +13,7 @@ import base64
 
 # Set page config
 st.set_page_config(
-    page_title="SoulGenesis Ultra Stable",
+    page_title="SoulGenesis - Final Stable",
     page_icon="✅",
     layout="wide"
 )
@@ -27,18 +27,11 @@ st.markdown("""
         text-align: center;
         margin-bottom: 1rem;
     }
-    .upload-box {
-        border: 2px dashed #6c5ce7;
-        border-radius: 10px;
-        padding: 2rem;
-        text-align: center;
-        margin: 1rem 0;
-    }
 </style>
 """, unsafe_allow_html=True)
 
-# Ultra-stable model (fixed architecture)
-class UltraStableEncoder(nn.Module):
+# Ultra-stable model
+class StableEncoder(nn.Module):
     def __init__(self, soul_dim=256):
         super().__init__()
         self.net = nn.Sequential(
@@ -55,7 +48,7 @@ class UltraStableEncoder(nn.Module):
     def forward(self, x):
         return self.net(x)
 
-class UltraStableDecoder(nn.Module):
+class StableDecoder(nn.Module):
     def __init__(self, soul_dim=256):
         super().__init__()
         self.fc = nn.Linear(soul_dim, 128 * 4 * 4)
@@ -73,18 +66,18 @@ class UltraStableDecoder(nn.Module):
         x = x.view(-1, 128, 4, 4)
         return self.net(x)
 
-class UltraStableSoulGenesis(nn.Module):
+class StableSoulGenesis(nn.Module):
     def __init__(self, soul_dim=256):
         super().__init__()
-        self.encoder = UltraStableEncoder(soul_dim)
-        self.decoder = UltraStableDecoder(soul_dim)
+        self.encoder = StableEncoder(soul_dim)
+        self.decoder = StableDecoder(soul_dim)
     
     def forward(self, x):
         soul_seed = self.encoder(x)
         reconstructed = self.decoder(soul_seed)
         return reconstructed, soul_seed
 
-# Image processing utilities
+# Image processing
 def pil_to_tensor(pil_img):
     """Convert PIL image to tensor (32x32 fixed size)"""
     pil_img = pil_img.resize((32, 32))
@@ -114,7 +107,7 @@ def get_image_download_link(img, filename="reconstructed.png"):
     img_str = base64.b64encode(buffered.getvalue()).decode()
     return f'<a href="data:image/png;base64,{img_str}" download="{filename}">📥 Download Reconstructed Image</a>'
 
-# Simple training function
+# Training function for single image
 def train_single_image(model, image_tensor, epochs, device):
     """Train model on a single image"""
     optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
@@ -143,9 +136,36 @@ def train_single_image(model, image_tensor, epochs, device):
     
     return losses
 
+# Simple dataset without DataLoader issues
+def create_sample_images(num_samples=4):
+    """Create sample images without Dataset class"""
+    samples = []
+    for i in range(num_samples):
+        img = np.zeros((3, 32, 32), dtype=np.float32)
+        
+        if i == 0:  # Gradient
+            for row in range(32):
+                img[0, row, :] = row / 32
+        elif i == 1:  # Square
+            img[1, 8:24, 8:24] = 1.0
+        elif i == 2:  # Circle
+            for row in range(32):
+                for col in range(32):
+                    if (row-16)**2 + (col-16)**2 < 64:
+                        img[2, row, col] = 1.0
+        else:  # Checkerboard
+            for row in range(32):
+                for col in range(32):
+                    if (row//8 + col//8) % 2 == 0:
+                        img[0, row, col] = 1.0
+                        img[1, row, col] = 1.0
+        
+        samples.append(torch.tensor(img))
+    
+    return torch.stack(samples)  # Now all same shape
+
 def main():
-    st.markdown('<h1 class="main-header">✅ SoulGenesis Ultra Stable</h1>', unsafe_allow_html=True)
-    st.markdown('<h3 style="text-align: center; color: #a29bfe;">Upload • Compress • Download</h3>', unsafe_allow_html=True)
+    st.markdown('<h1 class="main-header">✅ SoulGenesis - Final Stable</h1>', unsafe_allow_html=True)
     
     # Simple configuration
     st.sidebar.header("⚙️ Settings")
@@ -155,7 +175,6 @@ def main():
     device = "cpu"
     
     # Main content - Upload section
-    st.markdown("---")
     st.markdown("### 📤 Upload Your Image")
     
     uploaded_file = st.file_uploader("Choose an image file", type=["png", "jpg", "jpeg"])
@@ -170,7 +189,7 @@ def main():
             input_tensor = pil_to_tensor(pil_image).to(device)
             
             # Initialize model
-            model = UltraStableSoulGenesis(soul_dim=soul_dim).to(device)
+            model = StableSoulGenesis(soul_dim=soul_dim).to(device)
             
             # Train on this single image
             st.info("🔄 Training model on your image...")
@@ -216,108 +235,75 @@ def main():
             st.error(f"❌ Error processing image: {str(e)}")
             st.info("Please try a different image or reduce the soul seed size")
     
-    # Sample training section
+    # Sample training section - SIMPLIFIED
     st.markdown("---")
-    st.markdown("### 🎯 Sample Training Mode")
+    st.markdown("### 🎯 Quick Sample Demo")
     
-    if st.button("🚀 Train on Sample Images", type="secondary"):
-        # Simple dataset
-        class SampleDataset(Dataset):
-            def __init__(self, num_samples=100):
-                self.data = []
-                for i in range(num_samples):
-                    img = np.zeros((3, 32, 32), dtype=np.float32)
-                    if i % 4 == 0:  # Gradient
-                        for row in range(32):
-                            img[0, row, :] = row / 32
-                    elif i % 4 == 1:  # Square
-                        img[1, 8:24, 8:24] = 1.0
-                    elif i % 4 == 2:  # Circle
-                        for row in range(32):
-                            for col in range(32):
-                                if (row-16)**2 + (col-16)**2 < 64:
-                                    img[2, row, col] = 1.0
-                    else:  # Checkerboard
-                        for row in range(32):
-                            for col in range(32):
-                                if (row//8 + col//8) % 2 == 0:
-                                    img[0, row, col] = 1.0
-                                    img[1, row, col] = 1.0
-                    self.data.append((img, 0))  # (image, label) format
-                
-            def __len__(self):
-                return len(self.data)
-            
-            def __getitem__(self, idx):
-                return self.data[idx]
+    if st.button("🚀 Run Quick Demo", type="secondary"):
+        # Create sample images directly (no Dataset class)
+        sample_images = create_sample_images(4).to(device)
+        model = StableSoulGenesis(soul_dim=soul_dim).to(device)
         
-        dataset = SampleDataset()
-        train_loader = DataLoader(dataset, batch_size=16, shuffle=True)
-        model = UltraStableSoulGenesis(soul_dim=soul_dim).to(device)
-        
-        # Simple training
+        # Quick training on samples
         optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
         losses = []
         
         progress_bar = st.progress(0)
         status_text = st.empty()
         
-        for epoch in range(epochs):
+        for epoch in range(min(epochs, 15)):  # Max 15 epochs for demo
             model.train()
-            epoch_loss = 0.0
+            optimizer.zero_grad()
             
-            for imgs, _ in train_loader:  # Now correctly gets (imgs, labels)
-                imgs = imgs.to(device)
-                optimizer.zero_grad()
-                recon, _ = model(imgs)
-                
-                loss = F.l1_loss(recon, imgs)
-                loss.backward()
-                optimizer.step()
-                
-                epoch_loss += loss.item() * imgs.size(0)
+            reconstructed, _ = model(sample_images)
+            loss = F.l1_loss(reconstructed, sample_images)
             
-            epoch_loss /= len(dataset)
-            losses.append(epoch_loss)
+            loss.backward()
+            optimizer.step()
             
-            progress = (epoch + 1) / epochs
+            losses.append(loss.item())
+            
+            progress = (epoch + 1) / min(epochs, 15)
             progress_bar.progress(progress)
-            status_text.text(f"Epoch {epoch+1}/{epochs} - Loss: {epoch_loss:.4f}")
+            status_text.text(f"Epoch {epoch+1}/{min(epochs, 15)} - Loss: {loss.item():.4f}")
             
             time.sleep(0.1)
         
-        st.success(f"✅ Sample training complete! Final loss: {losses[-1]:.4f}")
+        st.success(f"✅ Demo complete! Final loss: {losses[-1]:.4f}")
         
-        # Show sample results
+        # Show results
         model.eval()
         with torch.no_grad():
-            test_imgs = torch.stack([dataset[i][0] for i in range(4)]).to(device)
-            recons, _ = model(test_imgs)
+            recons, _ = model(sample_images)
             
-            st.write("**Sample Results:**")
-            cols = st.columns(4)
+            st.write("**Demo Results (Original vs Reconstructed):**")
             for i in range(4):
-                with cols[i]:
-                    orig = test_imgs[i].cpu().permute(1, 2, 0).numpy()
-                    recon = recons[i].cpu().permute(1, 2, 0).numpy()
-                    st.image(orig, caption="Original", use_column_width=True)
-                    st.image(recon, caption="Reconstructed", use_column_width=True)
+                col1, col2 = st.columns(2)
+                with col1:
+                    orig_img = tensor_to_pil(sample_images[i].unsqueeze(0))
+                    st.image(orig_img, caption=f"Original {i+1}", use_column_width=True)
+                with col2:
+                    recon_img = tensor_to_pil(recons[i].unsqueeze(0))
+                    st.image(recon_img, caption=f"Reconstructed {i+1}", use_column_width=True)
 
-    # Size information
+    # Information section
     st.markdown("---")
-    st.markdown("### 📏 Size Information")
+    st.markdown("### 📊 How It Works")
     
     st.info("""
-    **Current Capabilities:**
-    - ✅ **32×32 images**: Fast and reliable
-    - ✅ **Upload any image**: Automatically resized to 32×32
-    - ✅ **Soul seed compression**: 3,072 values → 256 values (12:1 ratio)
-    - ✅ **Good quality**: Typically achieves < 0.2 loss
+    **SoulGenesis Compression:**
+    1. **Upload** any image → resized to 32×32
+    2. **Encode** into a tiny "soul seed" (256 numbers)
+    3. **Compress** 3,072 values → 256 values (12:1 ratio)
+    4. **Decode** back to image with good quality
     
-    **For larger sizes:**
-    - This version is optimized for stability
-    - 32×32 provides excellent proof-of-concept
-    - Larger sizes require more complex architecture
+    **Loss Values:**
+    - < 0.1: Excellent reconstruction
+    - 0.1-0.2: Good quality  
+    - 0.2-0.3: Fair quality
+    - > 0.3: Needs more training
+    
+    **Pro Tip:** Use 20+ epochs and 256 soul dimension for best results!
     """)
 
 if __name__ == "__main__":
